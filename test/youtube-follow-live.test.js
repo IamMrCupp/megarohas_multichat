@@ -9,7 +9,9 @@ const { YouTubeSource } = require('../lib/youtube');
 const UPCOMING = 'FAKEupcom01';
 const LIVE = 'FAKElive001';
 
-const livePage = id => `<html><link rel="canonical" href="https://www.youtube.com/watch?v=${id}"></html>`;
+const livePage = id => id
+  ? `<html><link rel="canonical" href="https://www.youtube.com/watch?v=${id}"></html>`
+  : '<html><link rel="canonical" href="https://www.youtube.com/channel/UCfakefakefakefakefakefa"></html>';
 const watchPage = (id, upcoming) => '<html><script>var ytInitialPlayerResponse = '
   + `{"playabilityStatus":{"status":"${upcoming ? 'LIVE_STREAM_OFFLINE' : 'OK'}"},"videoDetails":{"videoId":"${id}","isUpcoming":${upcoming}}};</script>`
   + '<script>var ytInitialData = '
@@ -66,17 +68,17 @@ test('follow /live: switches from a scheduled broadcast to the one that went liv
   await src._poll();
   assert.equal(yt.calls.filter(u => u.endsWith('/live')).length, 0);
 
-  // The channel goes live on another broadcast; a scheduled video is rechecked within a minute.
+  // The channel goes live on another broadcast; a scheduled video is rechecked within seconds.
   state.live = LIVE;
-  assert.ok(src.recheckAt - Date.now() <= 60000);
+  assert.ok(src.recheckAt - Date.now() <= 15000);
   src.recheckAt = 0;
   await src._poll();
   assert.equal(src.videoId, LIVE);
   assert.equal(src.upcoming, false);
   assert.equal(src.continuation, `tok-${LIVE}`);
   assert.deepEqual(statuses.at(-1), ['live', 'чат подключен']);
-  // Now live, the next look at /live is minutes away, not one.
-  assert.ok(src.recheckAt - Date.now() > 60000);
+  // Now live, /live is looked at less often than while scheduled.
+  assert.ok(src.recheckAt - Date.now() > 15000);
   src.stop();
 });
 
@@ -96,6 +98,34 @@ test('follow /live: same video on recheck keeps the chat it has', async t => {
   assert.equal(src.videoId, LIVE);
   assert.equal(yt.calls.filter(u => u.endsWith('/watch?v=' + LIVE)).length, 0, 'no re-init');
   assert.equal(yt.calls.filter(u => u.endsWith('/@somechannel/live')).length, 1);
+  src.stop();
+});
+
+test('follow /live: a broadcast that ended is dropped, and the next one is picked up', async t => {
+  const realFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = realFetch; });
+  const state = { live: LIVE };
+  const yt = fakeYouTube(state);
+  globalThis.fetch = yt.fetch;
+
+  const { src, statuses } = source('https://www.youtube.com/@somechannel');
+  await src._resolve();
+  assert.equal(src.videoId, LIVE);
+  assert.ok(src.recheckAt - Date.now() <= 30000, 'a live broadcast is rechecked within half a minute');
+
+  // Stream ends: /live names no video, though the old chat would still answer.
+  state.live = null;
+  src.recheckAt = 0;
+  await src._poll();
+  assert.equal(src.videoId, null);
+  assert.equal(statuses.at(-1)[0], 'offline');
+
+  // Next broadcast starts.
+  const NEXT = 'FAKEnext001';
+  state.live = NEXT;
+  await src._resolve();
+  assert.equal(src.videoId, NEXT);
+  assert.deepEqual(statuses.at(-1), ['live', 'чат подключен']);
   src.stop();
 });
 
