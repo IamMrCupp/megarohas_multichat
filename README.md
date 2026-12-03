@@ -84,7 +84,8 @@ installed Edge/Chrome/Chromium).
    - YouTube: `youtube.com/watch?v=…`, `youtube.com/live/…`, `youtu.be/…`
      or just `youtube.com/@channel/live` — in that case you can add the link
      **before the stream starts**: the tool checks the channel once a minute and
-     hooks in automatically when the stream goes live.
+     hooks in automatically when the stream goes live. If `/live` lands on a scheduled
+     broadcast first, it keeps looking and moves to whichever one goes live.
 2. In OBS, add a "Browser" source with the overlay address (size ~450×700).
 3. Use the «Тест-сообщения» ("Test messages") button in the panel to tune the look
    without being live.
