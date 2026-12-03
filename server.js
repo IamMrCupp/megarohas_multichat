@@ -155,9 +155,13 @@ function makeHandlers(entry) {
       broadcast({ type: 'clear', source: entry.id });
     },
     onStatus(state, detail) {
+      const wasLive = entry.state === 'live';
       entry.state = state;
       entry.detail = detail || '';
       broadcastStatus();
+      // A YouTube chat just connected — maybe to a broadcast that just started:
+      // ask for its count now rather than at the next tick.
+      if (entry.platform === 'youtube' && state === 'live' && !wasLive) viewersStale();
     },
     onMeta(meta) {
       if (meta.channel) entry.channel = meta.channel;
